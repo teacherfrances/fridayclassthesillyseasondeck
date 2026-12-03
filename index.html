@@ -162,6 +162,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
 .panel h2{font-size:clamp(26px,6vw,38px)}
 .panel textarea{font-size:20px}
 .picked{font-size:clamp(30px,9vw,56px)}
+
+/* long text wraps inside its box instead of pushing the slide sideways */
+.bubbles,.nn,.frames{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.stamp{white-space:normal;flex-wrap:wrap;row-gap:0;border-radius:18px}
+.bubble,.frame{min-width:0;overflow-wrap:break-word}
+/* no double-tap zoom anywhere, also inside scrolling areas; scrolling and pinch still work */
+*{touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -344,7 +351,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
         <svg width="320" height="400" viewBox="0 0 320 400" aria-hidden="true">
           <rect x="14" y="14" width="292" height="372" rx="16" fill="#fff" stroke="#141414" stroke-width="6"/>
           <rect x="14" y="14" width="292" height="70" rx="16" fill="#FFD116" stroke="#141414" stroke-width="6"/>
-          <text x="160" y="58" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="26" fill="#141414">Christmas do!</text>
+          <text x="160" y="58" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="26" fill="#141414">Christmas barbie!</text>
           <text x="160" y="140" text-anchor="middle" font-family="Atkinson" font-weight="700" font-size="24" fill="#141414">Friday, 3.30 pm</text>
           <rect x="44" y="180" width="232" height="56" rx="28" fill="#CB8DFF" stroke="#141414" stroke-width="4"/>
           <text x="160" y="216" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="26" fill="#141414">Bring a plate</text>
@@ -365,7 +372,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
       <div class="band step">What do you think it means? Guess with your partner.</div>
       <div class="bubbles">
         <div class="bubble step"><span class="num">1</span>It's the silly season.</div>
-        <div class="bubble right step"><span class="num">2</span>Next Friday is our Christmas do.</div>
+        <div class="bubble right step"><span class="num">2</span>Next Friday is our Christmas barbie.</div>
         <div class="bubble step"><span class="num">3</span>We knock off at three.</div>
         <div class="bubble right step"><span class="num">4</span>I'm in a food coma.</div>
         <div class="bubble step"><span class="num">5</span>Dad's having a nana nap.</div>
@@ -428,7 +435,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
   var all=[].slice.call(document.querySelectorAll('.slide'));
   var menu=all.filter(function(s){return s.hasAttribute('data-menu');})[0];
   var slides=all.filter(function(s){return !s.hasAttribute('data-menu');});
-  var cur=-1, step=0, fs=1;
+  var cur=-1, step=0, fs=1, fitT=0;
   function items(s){
     // reveal units: each .step, and each pill (answer) in order of appearance
     return [].slice.call(s.querySelectorAll('.step, .pill'));
@@ -447,6 +454,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
       }
     });
     document.getElementById('count').textContent=(cur+1)+' / '+slides.length;
+    fitDeck(); clearTimeout(fitT); fitT=setTimeout(fitDeck,320); /* again after the pop animation ends */
     setRunner(slides.length>1?cur/(slides.length-1):0);
   }
   function setRunner(f){document.getElementById('runner').style.left='calc('+(f*92+3)+'%)';}
@@ -474,7 +482,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
   document.getElementById('bNext').addEventListener('click',stop(function(){next();}));
   document.getElementById('bBack').addEventListener('click',stop(function(){back();}));
   document.getElementById('bMenu').addEventListener('click',stop(function(){cur=-1;render();}));
-  function size(d){fs=Math.max(.7,Math.min(1.5,Math.round((fs+d)*10)/10));document.documentElement.style.setProperty('--fs',fs);}
+  function size(d){fs=Math.max(.7,Math.min(1.5,Math.round((fs+d)*10)/10));document.documentElement.style.setProperty('--fs',fs);fitDeck();}
   document.getElementById('bPlus').addEventListener('click',stop(function(){size(.1);}));
   document.getElementById('bMinus').addEventListener('click',stop(function(){size(-.1);}));
   document.getElementById('bFull').addEventListener('click',stop(function(){
@@ -512,7 +520,15 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}body{overscroll-behavio
     if(!document.getElementById('overlay').hidden){e.stopImmediatePropagation();if(e.key==='Escape')closeNames();}
   },true);
   /* fit the 1280 x 640 slides into the screen */
-  function fitDeck(){ var st=document.getElementById('stage'); var k=Math.min(st.clientWidth/1280, st.clientHeight/640, 1); document.documentElement.style.setProperty('--k', k>0?k:1); }
+  /* fit the active slide into the screen: scale up on big projectors, and shrink a slide whose content grew past the slide (bigger text) */
+  function fitDeck(){ var st=document.getElementById('stage'), de=document.documentElement; var base=Math.min(st.clientWidth/1280, st.clientHeight/640); if(!(base>0)) base=1;
+    de.style.setProperty('--k', base);
+    var s=document.querySelector('.slide.on'); if(!s) return;
+    var sr=s.getBoundingClientRect(), x0=sr.left, y0=sr.top, x1=sr.right, y1=sr.bottom;
+    [].forEach.call(s.querySelectorAll('*'),function(e){ var r=e.getBoundingClientRect(); if(!r.width&&!r.height) return; if(r.left<x0)x0=r.left; if(r.top<y0)y0=r.top; if(r.right>x1)x1=r.right; if(r.bottom>y1)y1=r.bottom; });
+    var cx=(sr.left+sr.right)/2, cy=(sr.top+sr.bottom)/2, dx=Math.max(cx-x0,x1-cx), dy=Math.max(cy-y0,y1-cy); /* the slide scales around its centre */
+    var k=base*Math.min((st.clientWidth/2)/dx, (st.clientHeight/2)/dy, 1);
+    if(k<base) de.style.setProperty('--k', k*0.98); }
   window.addEventListener('resize',fitDeck); window.addEventListener('orientationchange',function(){setTimeout(fitDeck,250);});
   if(window.visualViewport) window.visualViewport.addEventListener('resize',fitDeck);
   fitDeck();
